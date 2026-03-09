@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>LocalStack S3 Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://fonts.googleapis.com/icon?family=Material+Icons"
+      rel="stylesheet"
+    />
+
+    <style>
+      /* 스크롤바 디자인 */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #f1f1f1;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #a8a8a8;
+      }
+
+      .dropzone-active {
+        border-color: #3b82f6 !important;
+        background-color: #eff6ff !important;
+      }
+    </style>
+  </head>
+
+  <body
+    class="bg-gray-100 text-gray-800 font-sans h-screen flex flex-col overflow-hidden"
+  >
+    <nav
+      class="bg-blue-600 text-white shadow-md p-4 flex justify-between items-center z-10 shrink-0"
+    >
+      <div class="flex items-center gap-2">
+        <span class="material-icons text-3xl">cloud</span>
+        <h2 class="text-xl font-semibold tracking-wide">
+          LocalStack S3 Manager
+        </h2>
+      </div>
+      <div class="flex items-center gap-2">
+        <input
+          id="bucketName"
+          class="text-black text-sm rounded px-3 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-blue-300 shadow-sm"
+          placeholder="새 버킷 이름 입력"
+        />
+        <button
+          onclick="createBucket()"
+          class="bg-blue-700 hover:bg-blue-800 transition px-4 py-2 rounded text-sm font-medium shadow flex items-center gap-1"
+        >
+          <span class="material-icons text-sm">add</span> 생성
+        </button>
+      </div>
+    </nav>
+
+    <div class="flex flex-1 overflow-hidden p-4 gap-4 h-full">
+      <div
+        class="w-1/4 min-w-[250px] bg-white border border-gray-200 shadow-sm rounded-lg flex flex-col overflow-hidden"
+      >
+        <div
+          class="bg-gray-50 border-b border-gray-200 px-4 py-3 flex items-center gap-2 font-semibold text-gray-700"
+        >
+          <span class="material-icons text-gray-500">storage</span> Buckets
+        </div>
+        <div class="flex-1 overflow-y-auto p-2">
+          <ul id="bucketList" class="space-y-1"></ul>
+        </div>
+      </div>
+
+      <div
+        class="w-1/4 min-w-[250px] bg-white border border-gray-200 shadow-sm rounded-lg flex flex-col overflow-hidden"
+      >
+        <div
+          class="bg-gray-50 border-b border-gray-200 px-4 py-3 flex justify-between items-center font-semibold text-gray-700"
+        >
+          <div class="flex items-center gap-2">
+            <span class="material-icons text-gray-500">account_tree</span> Tree
+            Explorer
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto p-4">
+          <ul id="tree" class="text-sm"></ul>
+        </div>
+        <div
+          class="border-t border-gray-200 p-3 bg-gray-50 flex flex-col gap-2"
+        >
+          <label
+            class="flex items-center justify-end gap-1 cursor-pointer text-xs font-medium text-gray-600 px-1"
+          >
+            <input
+              type="checkbox"
+              id="preserveFolder"
+              class="w-3 h-3 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
+            />
+            폴더 구조 유지
+          </label>
+          <button
+            onclick="zipCopy()"
+            class="w-full bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 transition px-4 py-2 rounded text-sm shadow-sm flex justify-center items-center gap-1"
+          >
+            <span class="material-icons text-sm">inventory_2</span> Zip Copy
+            (선택됨)
+          </button>
+        </div>
+      </div>
+
+      <div
+        class="flex-1 bg-white border border-gray-200 shadow-sm rounded-lg flex flex-col overflow-hidden min-w-[500px]"
+      >
+        <div
+          class="bg-gray-50 border-b border-gray-200 px-4 py-3 flex flex-col gap-1"
+        >
+          <div
+            id="currentBucket"
+            class="font-bold text-lg text-blue-700 flex items-center gap-1"
+          >
+            <span class="material-icons">folder_special</span> bucket: none
+          </div>
+          <div
+            id="breadcrumb"
+            class="text-sm text-gray-500 mt-1 flex items-center min-h-[20px]"
+          ></div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 bg-white p-3 border border-gray-200 rounded shadow-sm"
+          >
+            <div class="flex items-center gap-4">
+              <div class="flex items-center gap-1">
+                <input
+                  id="folderName"
+                  class="border border-gray-300 rounded px-2 py-1.5 text-sm w-32 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="새 폴더명"
+                />
+                <button
+                  onclick="createFolder()"
+                  class="bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 transition px-3 py-1.5 rounded text-sm shadow-sm flex items-center gap-1"
+                >
+                  <span class="material-icons text-sm">create_new_folder</span>
+                  생성
+                </button>
+              </div>
+
+              <div class="w-px h-6 bg-gray-300"></div>
+
+              <div class="flex gap-2 items-center">
+                <input
+                  id="fileInput"
+                  type="file"
+                  multiple
+                  class="text-sm text-gray-500 file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer w-48"
+                />
+                <button
+                  onclick="uploadFiles()"
+                  class="bg-blue-600 hover:bg-blue-700 text-white transition px-3 py-1.5 rounded text-sm shadow-sm flex items-center gap-1"
+                >
+                  <span class="material-icons text-sm">upload</span> 업로드
+                </button>
+              </div>
+            </div>
+
+            <button
+              onclick="deleteFolder()"
+              class="bg-white border border-red-200 hover:bg-red-50 text-red-600 transition px-3 py-1.5 rounded text-sm shadow-sm flex items-center gap-1"
+              title="현재 보고 있는 폴더를 삭제합니다"
+            >
+              <span class="material-icons text-sm">folder_delete</span> 현재
+              폴더 삭제
+            </button>
+          </div>
+
+          <div
+            id="dropZone"
+            class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center text-gray-500 transition-colors flex flex-col items-center justify-center gap-2"
+          >
+            <span class="material-icons text-4xl text-gray-400"
+              >cloud_upload</span
+            >
+            <span>파일을 이 곳으로 드래그 앤 드롭 하세요</span>
+          </div>
+
+          <div
+            class="flex justify-between items-center bg-gray-50 p-2 rounded border border-gray-200 mt-2"
+          >
+            <label
+              class="flex items-center gap-2 cursor-pointer text-sm font-medium text-gray-700 px-2"
+            >
+              <input
+                type="checkbox"
+                id="selectAll"
+                onclick="toggleAll()"
+                class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
+              />
+              전체 선택
+            </label>
+            <button
+              onclick="deleteSelected()"
+              class="text-red-600 hover:text-red-800 hover:bg-red-50 px-3 py-1 rounded text-sm transition flex items-center gap-1"
+            >
+              <span class="material-icons text-sm">delete</span> 선택 삭제
+            </button>
+          </div>
+
+          <ul
+            id="objectList"
+            class="border border-gray-200 rounded divide-y divide-gray-100"
+          ></ul>
+
+          <div class="grid grid-cols-2 gap-4 mt-4">
+            <div>
+              <h3
+                class="font-semibold text-gray-700 flex items-center gap-1 mb-2"
+              >
+                <span class="material-icons text-sm">visibility</span> 미리보기
+              </h3>
+              <div
+                id="preview"
+                onclick="openPreviewModal()"
+                class="border border-gray-200 rounded p-4 bg-gray-50 min-h-[150px] text-sm text-gray-600 whitespace-pre-wrap break-all overflow-auto max-h-[300px] cursor-pointer hover:bg-gray-100 transition"
+                title="클릭하여 전체화면 보기"
+              >
+                none
+              </div>
+              <img
+                id="previewImage"
+                onclick="openPreviewModal()"
+                class="max-w-full border border-gray-200 rounded mt-2 shadow-sm hidden cursor-pointer hover:opacity-90 transition"
+                title="클릭하여 전체화면 보기"
+              />
+            </div>
+            <div>
+              <div class="flex justify-between items-center mb-2">
+                <h3 class="font-semibold text-gray-700 flex items-center gap-1">
+                  <span class="material-icons text-sm">info</span> 메타데이터
+                </h3>
+                <button
+                  onclick="copyMetadata()"
+                  class="bg-gray-200 hover:bg-gray-300 text-gray-700 transition px-2 py-1 rounded text-xs shadow-sm flex items-center gap-1"
+                >
+                  <span class="material-icons text-[14px]">content_copy</span>
+                  복사
+                </button>
+              </div>
+              <pre
+                id="metadata"
+                class="border border-gray-200 rounded p-4 bg-gray-900 text-green-400 min-h-[150px] text-xs overflow-auto max-h-[300px]"
+              ></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div
+      id="previewModal"
+      class="fixed inset-0 z-50 hidden bg-black bg-opacity-80 flex justify-center items-center p-4 transition-opacity"
+      onclick="closePreviewModal()"
+    >
+      <div
+        class="relative max-w-full max-h-full flex flex-col items-center justify-center"
+        onclick="event.stopPropagation()"
+      >
+        <button
+          onclick="closePreviewModal()"
+          class="absolute -top-10 right-0 text-white hover:text-gray-300 focus:outline-none"
+        >
+          <span class="material-icons text-3xl">close</span>
+        </button>
+        <div
+          id="modalContent"
+          class="overflow-auto max-h-[90vh] max-w-[90vw] rounded shadow-2xl flex justify-center items-center"
+        ></div>
+      </div>
+    </div>
+    <script>
+      let selectedBucket = null;
+      let prefix = "";
+      let selectedKeys = new Set();
+
+      function clearPreview() {
+        document.getElementById("preview").innerText = "none";
+        document.getElementById("preview").style.display = "block";
+        const img = document.getElementById("previewImage");
+        img.src = "";
+        img.style.display = "none";
+      }
+
+      function clearMetadata() {
+        document.getElementById("metadata").innerText = "";
+      }
+
+      function resetDetailPanels() {
+        clearPreview();
+        clearMetadata();
+      }
+
+      function updateBreadcrumb() {
+        const bc = document.getElementById("breadcrumb");
+        if (!prefix) {
+          bc.innerHTML =
+            '<span onclick="goRoot()" class="cursor-pointer text-blue-600 hover:underline flex items-center"><span class="material-icons text-sm mr-1">home</span>root</span>';
+          return;
+        }
+
+        const parts = prefix.split("/").filter(Boolean);
+        let path = "";
+        let html =
+          '<span onclick="goRoot()" class="cursor-pointer text-blue-600 hover:underline flex items-center"><span class="material-icons text-sm mr-1">home</span>root</span>';
+
+        parts.forEach((p) => {
+          path += p + "/";
+          html += `<span class="mx-2 text-gray-400">/</span><span onclick="goPrefix('${path}')" class="cursor-pointer text-blue-600 hover:underline">${p}</span>`;
+        });
+
+        bc.innerHTML = html;
+      }
+
+      function goRoot() {
+        prefix = "";
+        resetDetailPanels();
+        loadObjects();
+      }
+
+      function goPrefix(p) {
+        prefix = p;
+        resetDetailPanels();
+        loadObjects();
+      }
+
+      function syncCheckboxes() {
+        document.querySelectorAll("input[type=checkbox]").forEach((cb) => {
+          if (cb.id !== "selectAll" && cb.value) {
+            cb.checked = selectedKeys.has(cb.value);
+          }
+        });
+
+        const objectListCbs = Array.from(
+          document.querySelectorAll("#objectList input[type=checkbox]"),
+        );
+        const selectAllCb = document.getElementById("selectAll");
+        if (objectListCbs.length > 0) {
+          selectAllCb.checked = objectListCbs.every((cb) => cb.checked);
+        } else {
+          selectAllCb.checked = false;
+        }
+      }
+
+      async function fetchJSON(url, opt = {}) {
+        const r = await fetch(url, opt);
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.message || "error");
+        return j;
+      }
+
+      async function createBucket() {
+        const bucketName = document.getElementById("bucketName").value.trim();
+        if (!bucketName) return alert("생성할 버킷 이름을 입력해주세요.");
+        try {
+          await fetchJSON("/api/buckets", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bucketName }),
+          });
+          document.getElementById("bucketName").value = "";
+          alert("버킷이 생성되었습니다.");
+          loadBuckets();
+        } catch (error) {
+          alert("버킷 생성 실패: " + error.message);
+        }
+      }
+
+      // 수정: 특정 버킷 이름을 직접 받도록 파라미터(targetBucketName) 추가
+      async function deleteBucket(targetBucketName) {
+        if (!targetBucketName)
+          return alert("삭제할 버킷 이름을 알 수 없습니다.");
+        if (
+          !confirm(
+            `정말 '${targetBucketName}' 버킷을 삭제하시겠습니까? (내부 파일도 함께 삭제됩니다)`,
+          )
+        )
+          return;
+
+        try {
+          await fetchJSON(`/api/buckets/${targetBucketName}?force=true`, {
+            method: "DELETE",
+          });
+          alert("버킷이 삭제되었습니다.");
+
+          if (selectedBucket === targetBucketName) {
+            selectedBucket = null;
+            prefix = "";
+            document.getElementById("currentBucket").innerHTML =
+              '<span class="material-icons">folder_special</span> bucket: none';
+            document.getElementById("objectList").innerHTML = "";
+            document.getElementById("tree").innerHTML = "";
+            resetDetailPanels();
+          }
+          loadBuckets();
+        } catch (error) {
+          alert("버킷 삭제 실패: " + error.message);
+        }
+      }
+
+      async function createFolder() {
+        const folderName = document.getElementById("folderName").value.trim();
+        if (!selectedBucket) return alert("버킷을 먼저 선택해주세요.");
+        if (!folderName) return alert("생성할 폴더 이름을 입력해주세요.");
+
+        try {
+          await fetchJSON("/api/folder", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              bucket: selectedBucket,
+              prefix: prefix,
+              folderName: folderName,
+            }),
+          });
+          document.getElementById("folderName").value = "";
+          loadObjects();
+          loadTree();
+        } catch (error) {
+          alert("폴더 생성 실패: " + error.message);
+        }
+      }
+
+      async function uploadFilesProcess(files) {
+        if (!selectedBucket) return alert("업로드할 버킷을 먼저 선택해주세요.");
+        if (files.length === 0) return;
+
+        for (const file of files) {
+          const formData = new FormData();
+          formData.append("bucket", selectedBucket);
+          formData.append("prefix", prefix);
+          formData.append("file", file);
+
+          try {
+            const res = await fetch("/api/upload", {
+              method: "POST",
+              body: formData,
+            });
+            if (!res.ok) {
+              const err = await res.json();
+              throw new Error(err.message || "업로드 오류");
+            }
+          } catch (error) {
+            alert(`파일 '${file.name}' 업로드 실패: ` + error.message);
+          }
+        }
+        document.getElementById("fileInput").value = "";
+        loadObjects();
+        loadTree();
+      }
+
+      function uploadFiles() {
+        const files = document.getElementById("fileInput").files;
+        uploadFilesProcess(files);
+      }
+
+      const dropZone = document.getElementById("dropZone");
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("dropzone-active");
+      });
+      dropZone.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dropzone-active");
+      });
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dropzone-active");
+        if (e.dataTransfer.files) {
+          uploadFilesProcess(e.dataTransfer.files);
+        }
+      });
+
+      async function loadBuckets() {
+        const data = await fetchJSON("/api/buckets");
+        const ul = document.getElementById("bucketList");
+        ul.innerHTML = "";
+
+        data.buckets.forEach((b) => {
+          const li = document.createElement("li");
+          li.className =
+            "flex justify-between items-center px-3 py-2 rounded cursor-pointer hover:bg-blue-50 transition group";
+
+          const nameSpan = document.createElement("span");
+          nameSpan.innerHTML = `<span class="material-icons text-blue-500 align-middle mr-2 text-sm">dns</span>${b.name}`;
+          nameSpan.className = "text-gray-700 font-medium flex-1 truncate";
+          nameSpan.onclick = () => {
+            selectedBucket = b.name;
+            prefix = "";
+            selectedKeys.clear();
+            document.getElementById("currentBucket").innerHTML =
+              `<span class="material-icons">folder_special</span> bucket: ${b.name}`;
+            resetDetailPanels();
+            updateBreadcrumb();
+            loadObjects();
+            loadTree();
+
+            // 활성화 스타일 적용
+            document
+              .querySelectorAll("#bucketList li")
+              .forEach((el) =>
+                el.classList.remove(
+                  "bg-blue-100",
+                  "border-l-4",
+                  "border-blue-500",
+                ),
+              );
+            li.classList.add("bg-blue-100", "border-l-4", "border-blue-500");
+          };
+
+          // 버튼들을 감싸는 래퍼(Wrap) 엘리먼트
+          const btnWrap = document.createElement("div");
+          btnWrap.className =
+            "flex items-center gap-1 opacity-0 group-hover:opacity-100 transition";
+
+          // 다운로드 버튼
+          const zipBtn = document.createElement("button");
+          zipBtn.innerHTML =
+            '<span class="material-icons text-sm">download</span>';
+          zipBtn.className =
+            "text-gray-400 hover:text-blue-600 p-1 rounded transition";
+          zipBtn.title = "버킷 전체 다운로드";
+          zipBtn.onclick = (e) => {
+            e.stopPropagation();
+            window.location = `/api/zip?bucket=${encodeURIComponent(b.name)}`;
+          };
+
+          // 삭제 버튼 추가
+          const delBtn = document.createElement("button");
+          delBtn.innerHTML =
+            '<span class="material-icons text-sm">delete</span>';
+          delBtn.className =
+            "text-gray-400 hover:text-red-600 p-1 rounded transition";
+          delBtn.title = "버킷 삭제";
+          delBtn.onclick = (e) => {
+            e.stopPropagation();
+            deleteBucket(b.name);
+          };
+
+          btnWrap.appendChild(zipBtn);
+          btnWrap.appendChild(delBtn);
+
+          li.appendChild(nameSpan);
+          li.appendChild(btnWrap); // 수정: 버튼 래퍼를 삽입
+          ul.appendChild(li);
+        });
+      }
+
+      async function loadTree() {
+        if (!selectedBucket) return;
+        const tree = await fetchJSON(`/api/tree?bucket=${selectedBucket}`);
+        const container = document.getElementById("tree");
+        container.innerHTML = "";
+        renderTree(container, tree);
+      }
+
+      function renderTree(parent, nodes) {
+        Object.values(nodes).forEach((node) => {
+          if (node.name === "") return;
+
+          const isFolder = Object.keys(node.children).length > 0;
+          const li = document.createElement("li");
+          li.className = "py-1";
+
+          const row = document.createElement("div");
+          row.className =
+            "flex items-center gap-1 hover:bg-gray-100 px-1 py-1 rounded transition group";
+          li.appendChild(row);
+
+          if (isFolder) {
+            const toggleBtn = document.createElement("span");
+            toggleBtn.className =
+              "material-icons text-sm text-gray-400 cursor-pointer select-none w-5 text-center";
+            toggleBtn.textContent = "arrow_drop_down";
+
+            const nameSpan = document.createElement("span");
+            nameSpan.innerHTML = `<span class="material-icons text-yellow-500 text-sm align-middle mr-1">folder</span>${node.name}`;
+            nameSpan.className =
+              "cursor-pointer text-gray-700 flex-1 truncate hover:text-blue-600";
+            nameSpan.onclick = (e) => {
+              e.stopPropagation();
+              prefix = node.key.endsWith("/") ? node.key : node.key + "/";
+              loadObjects();
+            };
+
+            const zipBtn = document.createElement("button");
+            zipBtn.innerHTML =
+              '<span class="material-icons text-[16px]">archive</span>';
+            zipBtn.className =
+              "text-gray-400 hover:text-blue-600 px-1 opacity-0 group-hover:opacity-100 transition";
+            zipBtn.title = "폴더 압축 다운로드";
+            zipBtn.onclick = (e) => {
+              e.stopPropagation();
+              const folderPrefix = node.key.endsWith("/")
+                ? node.key
+                : node.key + "/";
+              window.location = `/api/zip?bucket=${encodeURIComponent(selectedBucket)}&prefix=${encodeURIComponent(folderPrefix)}`;
+            };
+
+            row.appendChild(toggleBtn);
+            row.appendChild(nameSpan);
+            row.appendChild(zipBtn);
+            parent.appendChild(li);
+
+            const childrenContainer = document.createElement("ul");
+            childrenContainer.className = "pl-4 ml-2 border-l border-gray-200";
+            li.appendChild(childrenContainer);
+
+            toggleBtn.onclick = (e) => {
+              e.stopPropagation();
+              if (childrenContainer.style.display === "none") {
+                childrenContainer.style.display = "block";
+                toggleBtn.textContent = "arrow_drop_down";
+              } else {
+                childrenContainer.style.display = "none";
+                toggleBtn.textContent = "arrow_right";
+              }
+            };
+
+            renderTree(childrenContainer, node.children);
+          } else {
+            const spacer = document.createElement("span");
+            spacer.className = "w-5 inline-block";
+
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.value = node.key;
+            checkbox.className =
+              "w-3 h-3 text-blue-600 rounded border-gray-300 focus:ring-blue-500 mt-0.5";
+            checkbox.checked = selectedKeys.has(node.key);
+            checkbox.onchange = (e) => {
+              e.stopPropagation();
+              if (checkbox.checked) selectedKeys.add(node.key);
+              else selectedKeys.delete(node.key);
+              syncCheckboxes();
+            };
+
+            const nameSpan = document.createElement("span");
+            nameSpan.innerHTML = `<span class="material-icons text-gray-400 text-sm align-middle mr-1 ml-1">description</span>${node.name}`;
+            nameSpan.className = "text-gray-500 truncate text-xs flex-1";
+
+            row.appendChild(spacer);
+            row.appendChild(checkbox);
+            row.appendChild(nameSpan);
+            parent.appendChild(li);
+          }
+        });
+      }
+
+      async function viewFile(key) {
+        clearPreview();
+        clearMetadata();
+
+        try {
+          const meta = await fetchJSON(
+            `/api/object/meta?bucket=${selectedBucket}&key=${key}`,
+          );
+          document.getElementById("metadata").innerText = JSON.stringify(
+            meta,
+            null,
+            2,
+          );
+        } catch (error) {
+          document.getElementById("metadata").innerText =
+            "메타데이터 로드 실패: " + error.message;
+        }
+
+        const previewDiv = document.getElementById("preview");
+        const previewImg = document.getElementById("previewImage");
+
+        try {
+          const res = await fetch(
+            `/api/preview?bucket=${selectedBucket}&key=${key}`,
+          );
+          const contentType = res.headers.get("content-type");
+
+          if (contentType && contentType.startsWith("image/")) {
+            previewDiv.style.display = "none";
+            previewImg.style.display = "block";
+            previewImg.src = `/api/preview?bucket=${selectedBucket}&key=${key}`;
+          } else {
+            const data = await res.json();
+            previewImg.style.display = "none";
+            previewDiv.style.display = "block";
+
+            if (data.type === "text") {
+              previewDiv.innerText = data.content;
+            } else {
+              previewDiv.innerText =
+                data.message || "이 파일 형식은 미리보기를 지원하지 않습니다.";
+            }
+          }
+        } catch (error) {
+          previewDiv.innerText = "미리보기 데이터를 불러올 수 없습니다.";
+        }
+      }
+
+      async function loadObjects() {
+        if (!selectedBucket) return;
+        updateBreadcrumb();
+
+        const data = await fetchJSON(
+          `/api/objects?bucket=${selectedBucket}&prefix=${prefix}`,
+        );
+        const ul = document.getElementById("objectList");
+        ul.innerHTML = "";
+        document.getElementById("selectAll").checked = false;
+
+        // 폴더 렌더링
+        data.folders.forEach((f) => {
+          const li = document.createElement("li");
+          li.className =
+            "p-3 hover:bg-gray-50 transition cursor-pointer flex items-center text-gray-700 font-medium";
+          li.innerHTML = `<span class="material-icons text-yellow-500 mr-3">folder</span> ${f.name}`;
+          li.onclick = () => {
+            prefix = f.prefix;
+            loadObjects();
+          };
+          ul.appendChild(li);
+        });
+
+        // 파일 렌더링
+        data.objects.forEach((obj) => {
+          const li = document.createElement("li");
+          li.className =
+            "p-3 hover:bg-gray-50 transition flex items-center justify-between group";
+
+          const leftWrap = document.createElement("div");
+          leftWrap.className = "flex items-center gap-3 flex-1 overflow-hidden";
+
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.value = obj.key;
+          checkbox.className =
+            "w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500 cursor-pointer";
+          checkbox.checked = selectedKeys.has(obj.key);
+          checkbox.onchange = () => {
+            if (checkbox.checked) selectedKeys.add(obj.key);
+            else selectedKeys.delete(obj.key);
+            syncCheckboxes();
+          };
+
+          const nameSpan = document.createElement("span");
+          nameSpan.innerHTML = `<span class="material-icons text-gray-400 align-middle mr-2">description</span>${obj.name}`;
+          nameSpan.className =
+            "cursor-pointer text-blue-600 hover:underline flex-1 truncate text-sm";
+          nameSpan.onclick = () => viewFile(obj.key);
+
+          leftWrap.appendChild(checkbox);
+          leftWrap.appendChild(nameSpan);
+
+          // 다운로드 버튼
+          const downloadBtn = document.createElement("button");
+          downloadBtn.innerHTML =
+            '<span class="material-icons text-[18px]">download</span>';
+          downloadBtn.className =
+            "text-gray-400 hover:text-blue-600 bg-white border border-gray-200 hover:border-blue-300 rounded p-1 shadow-sm transition opacity-0 group-hover:opacity-100";
+          downloadBtn.title = "다운로드";
+          downloadBtn.onclick = (e) => {
+            e.stopPropagation();
+            window.location = `/api/download?bucket=${encodeURIComponent(selectedBucket)}&key=${encodeURIComponent(obj.key)}`;
+          };
+
+          li.appendChild(leftWrap);
+          li.appendChild(downloadBtn);
+          ul.appendChild(li);
+        });
+
+        syncCheckboxes();
+      }
+
+      function toggleAll() {
+        const checked = document.getElementById("selectAll").checked;
+        document
+          .querySelectorAll("#objectList input[type=checkbox]")
+          .forEach((c) => {
+            if (checked) selectedKeys.add(c.value);
+            else selectedKeys.delete(c.value);
+          });
+        syncCheckboxes();
+      }
+
+      function getSelectedFiles() {
+        return Array.from(selectedKeys);
+      }
+
+      async function deleteSelected() {
+        const keys = getSelectedFiles();
+        if (!keys.length) return alert("삭제할 파일을 선택해주세요.");
+        if (!confirm("선택한 파일들을 삭제하시겠습니까?")) return;
+
+        try {
+          await fetchJSON("/api/delete-batch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bucket: selectedBucket, keys }),
+          });
+          selectedKeys.clear();
+          loadObjects();
+          loadTree();
+        } catch (error) {
+          alert(error.message);
+        }
+      }
+
+      async function deleteFolder() {
+        if (!prefix) return alert("선택된 폴더가 없습니다.");
+
+        try {
+          await fetchJSON("/api/delete-folder", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bucket: selectedBucket, prefix }),
+          });
+
+          alert("폴더가 삭제되었습니다.");
+          const parts = prefix.split("/").filter(Boolean);
+          parts.pop();
+          prefix = parts.length > 0 ? parts.join("/") + "/" : "";
+
+          loadObjects();
+          loadTree();
+        } catch (error) {
+          alert(error.message);
+        }
+      }
+
+      async function zipCopy() {
+        const keys = getSelectedFiles();
+        if (!keys.length) return alert("압축 복사할 파일을 선택해주세요.");
+
+        const targetBucket = prompt("대상 버킷을 입력하세요:", selectedBucket);
+        if (!targetBucket) return;
+        const targetPrefix = prompt(
+          "대상 폴더 경로를 입력하세요 (예: backup/):",
+          "",
+        );
+
+        // 체크박스 상태 읽어오기
+        const preserveFolder =
+          document.getElementById("preserveFolder").checked;
+
+        try {
+          await fetchJSON("/api/batch-zip-copy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sourceBucket: selectedBucket,
+              keys,
+              targetBucket,
+              targetPrefix,
+              preserveFolder, // 백엔드로 전달
+            }),
+          });
+
+          alert("압축 복사가 완료되었습니다.");
+          selectedKeys.clear();
+          loadObjects();
+          loadTree();
+        } catch (error) {
+          alert("압축 복사 실패: " + error.message);
+        }
+      }
+
+      // 미리보기 모달 열기
+      function openPreviewModal() {
+        const previewDiv = document.getElementById("preview");
+        const previewImg = document.getElementById("previewImage");
+        const modalContent = document.getElementById("modalContent");
+
+        modalContent.innerHTML = ""; // 기존 모달 내용 초기화
+
+        if (previewImg.style.display !== "none" && previewImg.src) {
+          // 이미지 파일일 경우
+          const imgClone = document.createElement("img");
+          imgClone.src = previewImg.src;
+          imgClone.className =
+            "max-w-full max-h-[90vh] object-contain bg-transparent";
+          modalContent.appendChild(imgClone);
+        } else if (
+          previewDiv.style.display !== "none" &&
+          previewDiv.innerText !== "none"
+        ) {
+          // 텍스트 파일일 경우
+          const textClone = document.createElement("div");
+          textClone.innerText = previewDiv.innerText;
+          textClone.className =
+            "whitespace-pre-wrap break-all text-sm text-gray-800 bg-white p-6 rounded max-h-[90vh] overflow-auto min-w-[50vw]";
+          modalContent.appendChild(textClone);
+        } else {
+          return; // 표시할 데이터가 없으면 무시
+        }
+
+        // 모달 표시
+        document.getElementById("previewModal").classList.remove("hidden");
+      }
+
+      // 미리보기 모달 닫기
+      function closePreviewModal() {
+        document.getElementById("previewModal").classList.add("hidden");
+        document.getElementById("modalContent").innerHTML = "";
+      }
+
+      // 메타데이터 복사 기능
+      async function copyMetadata() {
+        const metadataText = document.getElementById("metadata").innerText;
+
+        if (
+          !metadataText ||
+          metadataText === "none" ||
+          metadataText.startsWith("메타데이터 로드 실패")
+        ) {
+          alert("복사할 메타데이터가 없습니다.");
+          return;
+        }
+
+        try {
+          await navigator.clipboard.writeText(metadataText);
+          alert("메타데이터가 클립보드에 복사되었습니다.");
+        } catch (err) {
+          alert("복사 실패: " + err);
+        }
+      }
+
+      // 초기화
+      loadBuckets();
+    </script>
+  </body>
+</html>
