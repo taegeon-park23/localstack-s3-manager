@@ -376,6 +376,26 @@
         }
       }
 
+      async function setBucketCors(bucketName) {
+        if (
+          !confirm(
+            `'${bucketName}' 버킷에 CORS를 전면 허용하시겠습니까? (Presigned Upload 등에 필요)`,
+          )
+        )
+          return;
+
+        try {
+          await fetchJSON(`/api/buckets/${bucketName}/cors`, {
+            method: "POST",
+          });
+          alert(
+            "CORS 설정이 완료되었습니다. 이제 Presigned Upload가 가능합니다.",
+          );
+        } catch (error) {
+          alert("CORS 설정 실패: " + error.message);
+        }
+      }
+
       // 수정: 특정 버킷 이름을 직접 받도록 파라미터(targetBucketName) 추가
       async function deleteBucket(targetBucketName) {
         if (!targetBucketName)
@@ -535,6 +555,17 @@
             window.location = `/api/zip?bucket=${encodeURIComponent(b.name)}`;
           };
 
+          const corsBtn = document.createElement("button");
+          corsBtn.innerHTML =
+            '<span class="material-icons text-sm">security</span>';
+          corsBtn.className =
+            "text-gray-400 hover:text-green-600 p-1 rounded transition";
+          corsBtn.title = "CORS 허용 설정";
+          corsBtn.onclick = (e) => {
+            e.stopPropagation();
+            setBucketCors(b.name);
+          };
+
           // 삭제 버튼 추가
           const delBtn = document.createElement("button");
           delBtn.innerHTML =
@@ -547,6 +578,7 @@
             deleteBucket(b.name);
           };
 
+          btnWrap.appendChild(corsBtn);
           btnWrap.appendChild(zipBtn);
           btnWrap.appendChild(delBtn);
 
@@ -647,7 +679,23 @@
 
             const nameSpan = document.createElement("span");
             nameSpan.innerHTML = `<span class="material-icons text-gray-400 text-sm align-middle mr-1 ml-1">description</span>${node.name}`;
-            nameSpan.className = "text-gray-500 truncate text-xs flex-1";
+            nameSpan.className =
+              "text-gray-500 truncate text-xs flex-1 cursor-pointer hover:text-blue-600 hover:underline";
+
+            nameSpan.onclick = (e) => {
+              e.stopPropagation();
+
+              const lastSlashIndex = node.key.lastIndexOf("/");
+              if (lastSlashIndex !== -1) {
+                prefix = node.key.substring(0, lastSlashIndex + 1);
+              } else {
+                prefix = "";
+              }
+
+              loadObjects();
+
+              viewFile(node.key);
+            };
 
             row.appendChild(spacer);
             row.appendChild(checkbox);

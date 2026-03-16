@@ -16,6 +16,7 @@ const {
   HeadObjectCommand,
   DeleteObjectsCommand,
   CopyObjectCommand,
+  PutBucketCorsCommand,
 } = require("@aws-sdk/client-s3");
 const archiver = require("archiver");
 
@@ -381,14 +382,29 @@ app.get("/api/object/meta", async (req, res) => {
       }),
     );
 
-    res.json({
+    // 반환할 메타데이터 객체 구성
+    const responseData = {
       key,
       contentType: result.ContentType || null,
       contentLength: result.ContentLength ?? null,
       lastModified: result.LastModified ?? null,
       etag: result.ETag ?? null,
-      metadata: result.Metadata || {},
-    });
+      expires: result.Expires ?? null, // S3 오브젝트의 Expires 값 추가
+      metadata: result.Metadata || {}, // S3 업로드 시 사용한 사용자 정의 메타데이터 전부 포함
+      cacheControl: result.CacheControl ?? null,
+      contentDisposition: result.ContentDisposition ?? null,
+      contentEncoding: result.ContentEncoding ?? null,
+      serverSideEncryption: result.ServerSideEncryption ?? null,
+      storageClass: result.StorageClass ?? null,
+      versionId: result.VersionId ?? null,
+      // result 원본 객체에서 위에서 명시하지 않은 다른 모든 S3 시스템 메타데이터 속성들도 포함
+      ...result,
+    };
+
+    // AWS SDK v3 응답에 포함되는 내부 통신용 메타데이터($metadata)는 화면에 불필요하므로 제거
+    delete responseData.$metadata;
+
+    res.json(responseData);
   } catch (error) {
     console.error(error);
     res
@@ -794,6 +810,32 @@ app.post("/api/download-batch-zip", async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "선택 파일 압축 실패" });
+  }
+});
+
+app.post("/api/buckets/:bucketName/cors", async (req, res) => {
+  try {
+    const { bucketName } = req.params;
+
+    const command = new PutBucketCorsCommand({
+      Bucket: bucketName,
+      CORSConfiguration: {
+        CORSRules: [
+          {
+            AllowedHeaders: ["*"],
+            AllowedMethods: ["GET", "PUT", "POST", "DELETE", "HEAD"],
+            AllowedOrigins: ["*"], // 실제 운영 환경에서는 특정 도메인으로 제한하는 것이 좋습니다.
+            ExposeHeaders: ["ETag"],
+          },
+        ],
+      },
+    });
+
+    await s3.send(command);
+    res.json({ message: "CORS 설정 완료" });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "CORS 설정 실패", error: error.message });
   }
 });
 
